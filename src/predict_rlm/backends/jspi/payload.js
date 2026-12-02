@@ -507,6 +507,18 @@ ${
 };
 
 // =============================================================================
+// Host Lifetime
+// =============================================================================
+
+// The host can die without closing the session (SIGKILL, crash). Startup
+// (loadPyodide, package preinstall) never reads stdin, so end-of-input alone
+// cannot reveal that: watch for being re-parented away from the host.
+const hostPid = Deno.ppid;
+Deno.unrefTimer(setInterval(() => {
+  if (Deno.ppid !== hostPid) Deno.exit(0);
+}, 1000));
+
+// =============================================================================
 // Concurrent Tool Call Support
 // =============================================================================
 
@@ -1500,3 +1512,6 @@ await micropip.install([__predict_rlm_package], verbose=False)
     null,
   ));
 }
+
+// The interrupt-timer worker keeps the event loop alive, so leave explicitly.
+Deno.exit(0);
