@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A JSPI Deno sandbox no longer outlives its Python host when the host dies
+  without calling `shutdown()` (SIGKILL, a test timeout, a crash). Such sandboxes
+  used to linger forever, holding hundreds of MB each. On Linux the kernel now
+  kills Deno with its host. On every platform the sandbox exits once it is
+  re-parented, including during package preinstall, and once stdin closes.
+  `shutdown()` now lets Deno exit by itself (exit code 0) instead of always
+  ending with SIGKILL.
+
 ## [0.13.3] - 2026-11-23
 
 ### Fixed

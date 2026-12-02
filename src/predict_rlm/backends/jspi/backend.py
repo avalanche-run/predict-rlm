@@ -23,6 +23,8 @@ import os
 import select
 import shutil
 import signal
+import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -150,8 +152,6 @@ def _needs_jspi_flag() -> bool:
     JSPI shipped unflagged in V8 13.7 (Chrome 137). Older V8 versions
     need the flag; newer ones don't recognize it and will error.
     """
-    import subprocess
-
     try:
         out = subprocess.check_output(["deno", "--version"], text=True)
         for line in out.splitlines():
@@ -165,6 +165,37 @@ def _needs_jspi_flag() -> bool:
     # If we can't determine, include the flag — it's needed on older versions
     # and will produce a clear error on newer ones.
     return True
+
+
+if sys.platform == "linux":
+    import ctypes
+
+    _PR_SET_PDEATHSIG = 1
+    _prctl = ctypes.CDLL(None, use_errno=True).prctl
+    _deno_spawner = concurrent.futures.ThreadPoolExecutor(
+        max_workers=1, thread_name_prefix="predict-rlm-deno-spawner"
+    )
+
+    def _kill_with_host() -> None:
+        if _prctl(_PR_SET_PDEATHSIG, signal.SIGKILL) != 0:
+            raise OSError(ctypes.get_errno(), "prctl(PR_SET_PDEATHSIG) failed")
+
+
+def _spawn_tied_to_host(command: list[str], **popen_kwargs: Any) -> subprocess.Popen:
+    """Start the Deno sandbox so it cannot outlive this Python process.
+
+    On Linux the kernel SIGKILLs the child when its parent dies, even while the
+    sandbox's event loop is blocked. That parent is the *thread* that forked
+    the child, not the process, so every fork happens on one spawner thread
+    that lives as long as the interpreter rather than on whichever, possibly
+    short-lived, thread first needs a sandbox. Other platforms rely on
+    payload.js noticing that it was re-parented.
+    """
+    if sys.platform != "linux":
+        return subprocess.Popen(command, **popen_kwargs)
+    return _deno_spawner.submit(
+        subprocess.Popen, command, preexec_fn=_kill_with_host, **popen_kwargs
+    ).result()
 
 
 class JspiBackend(SyncWorkerTracker, PythonInterpreter):
@@ -618,10 +649,28 @@ class JspiBackend(SyncWorkerTracker, PythonInterpreter):
         )
         self._log_lifecycle("jspi.deno.starting")
 
-        import subprocess
+        self.deno_process = self._popen_deno()
+        if self.deno_process.stdin is None or self.deno_process.stdout is None:
+            raise CodeInterpreterError("Deno subprocess did not expose stdin/stdout pipes")
+        self._stdout_fd = self.deno_process.stdout.fileno()
+        self._stdin_fd = self.deno_process.stdin.fileno()
+        import fcntl
 
+        flags = fcntl.fcntl(self._stdin_fd, fcntl.F_GETFL)
+        fcntl.fcntl(self._stdin_fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+        self._executor.shutdown(wait=False)
+        self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         try:
-            self.deno_process = subprocess.Popen(
+            await self._ahealth_check()
+        except BaseException:
+            await self._akill_sandbox()
+            raise
+        self._write_telemetry_span("sandbox.deno.start")
+        self._log_lifecycle("jspi.deno.started")
+
+    def _popen_deno(self) -> subprocess.Popen:
+        try:
+            return _spawn_tied_to_host(
                 self.deno_command,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
@@ -641,23 +690,9 @@ class JspiBackend(SyncWorkerTracker, PythonInterpreter):
                 "https://docs.deno.com/runtime/getting_started/installation/"
             ) from exc
 
-        if self.deno_process.stdin is None or self.deno_process.stdout is None:
-            raise CodeInterpreterError("Deno subprocess did not expose stdin/stdout pipes")
-        self._stdout_fd = self.deno_process.stdout.fileno()
-        self._stdin_fd = self.deno_process.stdin.fileno()
-        import fcntl
-
-        flags = fcntl.fcntl(self._stdin_fd, fcntl.F_GETFL)
-        fcntl.fcntl(self._stdin_fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
-        self._executor.shutdown(wait=False)
-        self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        try:
-            await self._ahealth_check()
-        except BaseException:
-            await self._akill_sandbox()
-            raise
-        self._write_telemetry_span("sandbox.deno.start")
-        self._log_lifecycle("jspi.deno.started")
+    def _spawn_process(self) -> None:
+        self.deno_process = self._popen_deno()
+        self._health_check()
 
     async def aensure_ready(self) -> None:
         """Ensure the Deno/Pyodide runtime is ready to accept control requests."""
@@ -672,8 +707,6 @@ class JspiBackend(SyncWorkerTracker, PythonInterpreter):
         Overrides PythonInterpreter.shutdown() which has no timeout on
         stdin.flush() or .wait(), causing hangs when Deno is unresponsive.
         """
-        import subprocess
-
         self._wait_for_host_work_sync(cancel=True)
 
         process = self.deno_process
