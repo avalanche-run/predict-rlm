@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- On the Direct and SBX backends, a tool can now take a keyword argument called
+  `name` (or `_globals`, or `__tool_name`). Calls such as
+  `await create_file(name="report.txt")` used to fail with "got multiple values
+  for argument 'name'" because the bridge's own parameters shared the keyword
+  namespace with the tool's arguments.
+
 ## [0.13.4] - 2026-12-02
 
 ### Fixed
