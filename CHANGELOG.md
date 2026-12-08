@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.5] - 2026-12-08
+
 ### Fixed
 
 - On the Direct and SBX backends, a tool can now take a keyword argument called
