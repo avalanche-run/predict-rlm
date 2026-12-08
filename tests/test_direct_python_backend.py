@@ -150,3 +150,29 @@ def test_direct_backend_records_tool_calls_in_the_iteration_trace(tmp_path: Path
         ("lookup", ["a"], "A", None),
         ("explode", [], None, "lookup exploded"),
     ]
+
+
+def test_direct_backend_passes_tool_keywords_named_like_bridge_parameters(
+    tmp_path: Path,
+) -> None:
+    def create_file(name: str, args: str, kwargs: str, _globals: str) -> str:
+        return f"{name}|{args}|{kwargs}|{_globals}"
+
+    code = (
+        "made = await create_file(name='report.txt', args='a', kwargs='k', _globals='g')\n"
+        "SUBMIT(answer=made)"
+    )
+    rlm = PredictRLM(
+        "query -> answer",
+        lm=DummyLM([{"plan": "create", "code": code}], adapter=dspy.JSONAdapter()),
+        sub_lm=DummyLM([]),
+        max_iterations=1,
+        tools=[create_file],
+        interpreter=DirectPythonBackend(
+            runner_path=str(tmp_path / "predict_rlm_runner.py"),
+            workdir=str(tmp_path),
+            exec_timeout=10,
+        ),
+    )
+
+    assert rlm(query="create").answer == "report.txt|a|k|g"
