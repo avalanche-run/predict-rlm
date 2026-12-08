@@ -565,7 +565,7 @@ def _has_waiting_tool_responses() -> bool:
         return bool(WAITING_TOOL_RESPONSE_IDS)
 
 
-async def _call_host_tool(name: str, *args: Any, **kwargs: Any) -> Any:
+async def _call_host_tool(name: str, /, *args: Any, **kwargs: Any) -> Any:
     global TOOL_REQUEST_ID
     TOOL_REQUEST_ID += 1
     request_id = TOOL_REQUEST_ID
@@ -691,25 +691,32 @@ def _reconstruct_output_types(
     return result
 
 
+def _predict_tool_bridge(user_globals: dict[str, Any]) -> Any:
+    async def predict(*args: Any, **kwargs: Any) -> Any:
+        signature = args[0] if args else kwargs.get("signature", "")
+        if "pydantic_schemas" not in kwargs:
+            schemas = _predict_pydantic_schemas(signature, user_globals)
+            if schemas:
+                kwargs = {**kwargs, "pydantic_schemas": schemas}
+        result = await _call_host_tool("predict", *args, **kwargs)
+        return _reconstruct_output_types(signature, result, user_globals)
+
+    return predict
+
+
+def _host_tool_bridge(tool_name: str) -> Any:
+    async def tool(*args: Any, **kwargs: Any) -> Any:
+        return await _call_host_tool(tool_name, *args, **kwargs)
+
+    return tool
+
+
 def _register_tools(params: dict[str, Any], globals_dict: dict[str, Any]) -> dict[str, Any]:
     tool_names = globals_dict.setdefault("__predict_rlm_tool_names__", set())
     for name in params.get("tools", []):
-        if name == "predict":
-            async def _predict_tool(*args: Any, _globals: dict[str, Any] = globals_dict, **kwargs: Any) -> Any:
-                signature = args[0] if args else kwargs.get("signature", "")
-                if "pydantic_schemas" not in kwargs:
-                    schemas = _predict_pydantic_schemas(signature, _globals)
-                    if schemas:
-                        kwargs = {**kwargs, "pydantic_schemas": schemas}
-                result = await _call_host_tool("predict", *args, **kwargs)
-                return _reconstruct_output_types(signature, result, _globals)
-
-            globals_dict[name] = _predict_tool
-        else:
-            async def _tool(*args: Any, __tool_name: str = name, **kwargs: Any) -> Any:
-                return await _call_host_tool(__tool_name, *args, **kwargs)
-
-            globals_dict[name] = _tool
+        globals_dict[name] = (
+            _predict_tool_bridge(globals_dict) if name == "predict" else _host_tool_bridge(name)
+        )
         tool_names.add(name)
     _discard_kernel()
     return {}
