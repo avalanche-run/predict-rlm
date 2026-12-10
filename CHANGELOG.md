@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- On the Direct (host Python) backend, an input field typed with a Pydantic
+  model, or a list of them, no longer fails every iteration with
+  `NameError: name '<Model>' is not defined`. Such inputs now reach the code as
+  plain data (dicts and lists), as they already did on the SBX backend.
+
 ## [0.13.5] - 2026-12-08
 
 ### Fixed

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import dspy
 from dspy.utils.dummies import DummyLM
+from pydantic import BaseModel
 
 from predict_rlm import PredictRLM
 from predict_rlm.backends.supervisor.runner import DirectPythonBackend
@@ -176,3 +177,47 @@ def test_direct_backend_passes_tool_keywords_named_like_bridge_parameters(
     )
 
     assert rlm(query="create").answer == "report.txt|a|k|g"
+
+
+class Customer(BaseModel):
+    name: str
+
+
+class Line(BaseModel):
+    sku: str
+    qty: int
+
+
+class Order(BaseModel):
+    customer: Customer
+    lines: list[Line]
+
+
+class CountUnits(dspy.Signature):
+    order: Order = dspy.InputField()
+    extra_lines: list[Line] = dspy.InputField()
+    summary: str = dspy.OutputField()
+
+
+def test_direct_backend_gives_model_inputs_to_code_as_plain_data(tmp_path: Path) -> None:
+    code = (
+        "units = sum(line['qty'] for line in order['lines'] + extra_lines)\n"
+        "SUBMIT(summary=f\"{order['customer']['name']}:{units}\")"
+    )
+    rlm = PredictRLM(
+        CountUnits,
+        lm=DummyLM([{"plan": "count", "code": code}], adapter=dspy.JSONAdapter()),
+        max_iterations=1,
+        interpreter=DirectPythonBackend(
+            runner_path=str(tmp_path / "predict_rlm_runner.py"),
+            workdir=str(tmp_path),
+            exec_timeout=10,
+        ),
+    )
+
+    result = rlm(
+        order=Order(customer=Customer(name="Ada"), lines=[Line(sku="A", qty=2)]),
+        extra_lines=[Line(sku="B", qty=3), Line(sku="C", qty=4)],
+    )
+
+    assert result.summary == "Ada:9"
