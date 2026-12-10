@@ -39,6 +39,7 @@ from predict_rlm.execution_timeout import (
     validate_execution_timeout,
 )
 from predict_rlm.runtime import HostDirectoryMount
+from predict_rlm.serialization import to_plain_data
 from predict_rlm.trace import record_host_tool_call
 
 PYTHON_RUNNER_RECOVERABLE_TIMEOUT_GRACE_SECONDS = (
@@ -506,7 +507,9 @@ class PythonSupervisor(SupervisorClient, LegacyExecutionBackend):
     ) -> Any:
         code = strip_code_fences(code)
         if variables:
-            assignments = "\n".join(f"{name} = {value!r}" for name, value in variables.items())
+            assignments = "\n".join(
+                f"{name} = {to_plain_data(value)!r}" for name, value in variables.items()
+            )
             code = f"{assignments}\n{code}"
         params: dict[str, Any] = {"code": code}
         if self._defer_next_submit_finalization:
