@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.6] - 2026-12-10
+
 ### Fixed
 
 - On the Direct (host Python) backend, an input field typed with a Pydantic
@@ -257,7 +259,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the move to native asynchronous SBX execution and prevents synchronous
   shutdown from blocking its own event loop.
 
-[Unreleased]: https://github.com/Trampoline-AI/predict-rlm/compare/v0.13.4...HEAD
+[Unreleased]: https://github.com/Trampoline-AI/predict-rlm/compare/v0.13.6...HEAD
+[0.13.6]: https://github.com/Trampoline-AI/predict-rlm/compare/v0.13.5...v0.13.6
 [0.13.4]: https://github.com/Trampoline-AI/predict-rlm/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/Trampoline-AI/predict-rlm/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/Trampoline-AI/predict-rlm/compare/v0.13.1...v0.13.2
