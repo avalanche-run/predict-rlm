@@ -1,6 +1,7 @@
-"""Extract SpreadsheetBench archives and build the trainset/testset folders.
+"""Download and extract SpreadsheetBench archives and build the trainset/testset folders.
 
-Extracts both archives under ``data/``, then creates:
+Downloads any missing archive from the ``spreadsheetbench-data-v1`` GitHub
+release into ``data/``, extracts both archives there, then creates:
 
 * ``data/trainset/`` — the 912-set minus the verified 400-set (512 entries).
   Spreadsheet directories are symlinked into ``all_data_912_v0.1/spreadsheet/``
@@ -15,12 +16,17 @@ import json
 import logging
 import shutil
 import tarfile
+import urllib.request
 from collections import Counter
 from pathlib import Path
 
 BENCH_DIR = Path(__file__).resolve().parent
 EXAMPLE_DIR = BENCH_DIR.parent.parent
 DATA_DIR = EXAMPLE_DIR / "data"
+
+RELEASE_URL = (
+    "https://github.com/avalanche-run/predict-rlm/releases/download/spreadsheetbench-data-v1"
+)
 
 ARCHIVES: dict[str, str] = {
     "spreadsheetbench_verified_400.tar.gz": "spreadsheetbench_verified_400",
@@ -44,12 +50,23 @@ def _human_size(num_bytes: int) -> str:
     return f"{size:.1f} TiB"
 
 
+def download_archive(archive: Path) -> None:
+    url = f"{RELEASE_URL}/{archive.name}"
+    log.info("downloading %s -> %s", url, archive)
+    partial = archive.with_name(archive.name + ".part")
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(url) as response, partial.open("wb") as out:
+        shutil.copyfileobj(response, out)
+    partial.rename(archive)
+    log.info("downloaded %s (%s)", archive.name, _human_size(archive.stat().st_size))
+
+
 def extract_archive(archive: Path, expected_top_dir: Path) -> None:
     if expected_top_dir.exists():
         log.info("skip extract: %s already present", expected_top_dir.name)
         return
     if not archive.exists():
-        raise FileNotFoundError(f"missing archive: {archive}")
+        download_archive(archive)
     log.info(
         "extracting %s (%s) -> %s",
         archive.name,

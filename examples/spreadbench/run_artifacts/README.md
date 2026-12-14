@@ -1,8 +1,10 @@
 # Run Artifacts
 
 These archives contain the local run artifacts used to support the
-SpreadsheetBench RLM-GEPA release write-up. The extracted `runs/` directory is
-gitignored, so the archives are the tracked form.
+SpreadsheetBench RLM-GEPA release write-up. They are published as assets of the
+[`spreadsheetbench-data-v1`](https://github.com/avalanche-run/predict-rlm/releases/tag/spreadsheetbench-data-v1)
+release rather than committed, and both they and the extracted `runs/`
+directory are gitignored.
 
 ## Archives
 
@@ -18,6 +20,8 @@ gitignored, so the archives are the tracked form.
 From `examples/spreadbench`:
 
 ```bash
+gh release download spreadsheetbench-data-v1 --repo avalanche-run/predict-rlm \
+  --pattern 'spreadbench_*' --dir run_artifacts
 mkdir -p runs
 for archive in run_artifacts/*.tar.gz; do
   tar -xzf "$archive" -C runs

@@ -59,12 +59,9 @@ or `ANTHROPIC_API_KEY`) and may incur API charges.
 
 ## Set up the data
 
-The source archives are checked in:
-
-- `data/spreadsheetbench_912_v0.1.tar.gz`
-- `data/spreadsheetbench_verified_400.tar.gz`
-
-Prepare extracted data and splits:
+The source archives are published as assets of the
+[`spreadsheetbench-data-v1`](https://github.com/avalanche-run/predict-rlm/releases/tag/spreadsheetbench-data-v1)
+release. Download them into `data/`, extract them, and prepare the splits:
 
 ```bash
 make dataset
@@ -97,10 +94,13 @@ The release commands below intentionally retain the originally measured models.
 
 ## Unpack release traces
 
-Run artifacts are tracked as tarballs under [`run_artifacts/`](run_artifacts/)
-because expanded traces are large and `runs/` is gitignored.
+Run artifacts are published as tarballs on the
+[`spreadsheetbench-data-v1`](https://github.com/avalanche-run/predict-rlm/releases/tag/spreadsheetbench-data-v1)
+release because expanded traces are large; see [`run_artifacts/`](run_artifacts/).
 
 ```bash
+gh release download spreadsheetbench-data-v1 --repo avalanche-run/predict-rlm \
+  --pattern 'spreadbench_*' --dir run_artifacts
 mkdir -p runs
 for archive in run_artifacts/*.tar.gz; do
   tar -xzf "$archive" -C runs
@@ -240,7 +240,7 @@ Create `runs/<optimize-run>/gepa.stop` to request a graceful stop.
 - `spreadsheet_rlm/bench/`: dataset loading, scoring, eval CLI, candidate
   extraction.
 - `spreadsheet_rlm/gepa/`: optimizer project config and CLI.
-- `run_artifacts/`: tracked release eval/optimization archives.
+- `run_artifacts/`: how to fetch and restore the release eval/optimization archives.
 - `blog_assets/`: release plots.
 
 ## Development checks
